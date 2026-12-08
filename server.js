@@ -1,29 +1,43 @@
 const express = require('express');
-const dotenv=require('dotenv');
+const dotenv = require('dotenv');
 const cors = require('cors');
 const connectToDB = require('./config/db');
 const userRouter = require('./routes/user.route');
 const resumeRouter = require('./routes/resume.route');
 
-
 dotenv.config();
 connectToDB();
 
 const app = express();
+
+const allowedOrigins = [
+  "https://resu-me-up-website.vercel.app",
+  "http://localhost:5173", // Vite local dev
+  "http://localhost:3000"  // CRA local dev
+];
+
 app.use(cors({
-    origin: "https://resu-me-up-website.vercel.app/",
-    credentials: true
+  origin: allowedOrigins,
+  credentials: true
 }));
 app.use(express.json());
-app.options(/.*/, cors());
 
-app.get('/', (req,res)=> res.send("Resume Builder API is running... "));
+// Root & lightweight health-check routes (no DB query so they respond fast)
+app.get('/', (req, res) => res.send("Resume Builder API is running..."));
 
-app.use("/api/users",userRouter);
-app.use("/api/resumes",resumeRouter);
+app.get('/api/health', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    uptime: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString()
+  });
+});
+
+app.use("/api/users", userRouter);
+app.use("/api/resumes", resumeRouter);
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT,()=>{
-    console.log(`Server is running on http://localhost:${PORT}`);
-})
+app.listen(PORT, () => {
+  console.log(`Server is running on http://localhost:${PORT}`);
+});
