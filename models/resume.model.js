@@ -2,7 +2,12 @@ const mongoose = require("mongoose");
 
 const resumeSchema = new mongoose.Schema(
   {
-    user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      unique: true,
+    },
     personalInfo: {
       name: String,
       email: String,
@@ -16,7 +21,7 @@ const resumeSchema = new mongoose.Schema(
       {
         school: String,
         degree: String,
-        startYear: String, 
+        startYear: String,
         endYear: String,
       },
     ],
@@ -29,15 +34,13 @@ const resumeSchema = new mongoose.Schema(
       },
     ],
     skills: [String],
-
-    // projects section
     projects: [
       {
         title: String,
         description: String,
         githubLink: { type: String, default: "" },
         liveLink: { type: String, default: "" },
-        otherLink: { type: String, default: "" }, // optional
+        otherLink: { type: String, default: "" },
       },
     ],
   },

@@ -1,35 +1,110 @@
-﻿const Resume = require("../models/resume.model");
+const Resume = require("../models/resume.model");
 const { DB_OPERATION_TIMEOUT_MS } = require("../config/db");
+
+const PROTECTED_RESUME_FIELDS = new Set([
+  "_id",
+  "user",
+  "createdAt",
+  "updatedAt",
+]);
+
+const getAutoSaveUpdates = (body) => {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return {};
+  }
+
+  return Object.fromEntries(
+    Object.entries(body).filter(([field]) => {
+      if (field.startsWith("$")) return false;
+
+      return ![...PROTECTED_RESUME_FIELDS].some(
+        (protectedField) =>
+          field === protectedField || field.startsWith(protectedField + ".")
+      );
+    })
+  );
+};
 
 const saveResume = async (req, res) => {
   try {
     const userId = req.user._id;
     const resumeData = { ...req.body, user: userId };
 
-    const existingResume = await Resume.findOne({ user: userId }).maxTimeMS(
-      DB_OPERATION_TIMEOUT_MS
-    );
+    let savedResume;
+    let wasCreated = false;
 
-    if (existingResume) {
-      const updatedResume = await Resume.findByIdAndUpdate(
-        existingResume._id,
-        resumeData,
+    try {
+      const result = await Resume.findOneAndUpdate(
+        { user: userId },
+        { $set: resumeData },
+        {
+          new: true,
+          upsert: true,
+          runValidators: true,
+          setDefaultsOnInsert: true,
+          includeResultMetadata: true,
+        }
+      ).maxTimeMS(DB_OPERATION_TIMEOUT_MS);
+
+      savedResume = result.value;
+      wasCreated = !result.lastErrorObject?.updatedExisting;
+    } catch (error) {
+      // A concurrent first save can win the unique-index race. Retry as an update.
+      if (error.code !== 11000) throw error;
+
+      savedResume = await Resume.findOneAndUpdate(
+        { user: userId },
+        { $set: resumeData },
         { new: true, runValidators: true }
       ).maxTimeMS(DB_OPERATION_TIMEOUT_MS);
-      res.status(200).json({
-        message: "Resume data updated successfully",
-        resumeData: updatedResume,
-      });
-    } else {
-      const newResume = await Resume.create(resumeData);
-      res.status(201).json({
-        message: "Resume data created successfully",
-        resumeData: newResume,
-      });
     }
+
+    res.status(wasCreated ? 201 : 200).json({
+      message: wasCreated
+        ? "Resume data created successfully"
+        : "Resume data updated successfully",
+      updatedAt: savedResume.updatedAt,
+    });
   } catch (error) {
     res.status(500).json({
       message: "Failed to save or update resume data",
+      error: error.message,
+    });
+  }
+};
+
+const autoSaveResume = async (req, res) => {
+  const userId = req.user._id;
+  const sanitizedUpdates = getAutoSaveUpdates(req.body);
+
+  if (Object.keys(sanitizedUpdates).length === 0) {
+    return res.status(200).json({ message: "No changes to save" });
+  }
+
+  try {
+    const result = await Resume.findOneAndUpdate(
+      { user: userId },
+      {
+        $set: sanitizedUpdates,
+        $setOnInsert: { user: userId },
+      },
+      {
+        new: true,
+        upsert: true,
+        runValidators: true,
+        setDefaultsOnInsert: true,
+      }
+    )
+      .select("updatedAt")
+      .maxTimeMS(DB_OPERATION_TIMEOUT_MS);
+
+    return res.status(200).json({
+      message: "Auto-saved",
+      updatedAt: result.updatedAt,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Failed to auto-save resume data",
       error: error.message,
     });
   }
@@ -72,4 +147,4 @@ const deleteResume = async (req, res) => {
   }
 };
 
-module.exports = { saveResume, getResume, deleteResume };
+module.exports = { saveResume, autoSaveResume, getResume, deleteResume };
