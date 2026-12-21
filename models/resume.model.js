@@ -13,6 +13,11 @@ const resumeSchema = new mongoose.Schema(
       enum: ["", "modern", "classic", "minimal"],
       default: "",
     },
+    accentColor: {
+      type: String,
+      default: "#188b7f",
+      match: /^#[0-9a-fA-F]{6}$/,
+    },
     personalInfo: {
       name: String,
       email: String,
