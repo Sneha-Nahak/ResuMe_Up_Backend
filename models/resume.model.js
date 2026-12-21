@@ -8,6 +8,11 @@ const resumeSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
+    templateId: {
+      type: String,
+      enum: ["", "modern", "classic", "minimal"],
+      default: "",
+    },
     personalInfo: {
       name: String,
       email: String,
@@ -30,6 +35,9 @@ const resumeSchema = new mongoose.Schema(
         company: String,
         position: String,
         duration: String,
+        startMonthYear: String,
+        endMonthYear: String,
+        currentlyWorking: Boolean,
         description: String,
       },
     ],
